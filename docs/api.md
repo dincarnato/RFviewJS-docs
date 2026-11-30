@@ -64,8 +64,9 @@ const viewer = new RFviewJS(container, options);
 | `toolbarPosition` | `'left'` \| `'right'` \| `'top'` \| `'bottom'` | `'left'` | Toolbar's positioning in the canvas |
 | `statusBar` | `boolean` | `true` | Shows the bottom status bar containing general information about the structure (sequence length, base-pair count, etc.) |
 | `canvasDrop` | `boolean` | `true` | Enables loading of structure/reactivity/annotation files via direct drag-and-drop onto the canvas |
-| `layout` | `'auto'` \| `'radiate'` \| `'naview'` | `'auto'` | RNA secondary structure rendering algorithm. `'auto'` computes both NAView and Radiate layouts, counts the number of helix crossings in each, and picks the one with fewer crossings. NAView wins when its count is &lt; Radiate's (within tolerance, see `autoLayoutTolerance` below) |
-| `autoLayoutTolerance` | `numeric` | `0` | Maximum number of helix crossings that can be allowed to still prefer Radiate layout over NAView |
+| `layout` | `'auto'` \| `'radiate'` \| `'extradiate'` \| `'naview'` | `'auto'` | RNA secondary structure rendering algorithm. `'radiate'` is the VARNA-style layout with the exterior loop on a straight line. `'extradiate'` (Extended Radiate) keeps every helix of the exterior loop above the line and, where two of them collide, stretches one backbone segment between them until they no longer overlap, drawing that segment thicker (see `--rv-backbone-stretch-width`) and interrupted where other structure passes over it. A helix is mirrored below the line only when stretching alone cannot free it. `'naview'` places loops on circles. `'auto'` counts the helix crossings of each layout and keeps the one with the fewest, trying Extended Radiate first, then Radiate, then NAView, so a later layout is taken only when it has fewer crossings (within tolerance, see `autoLayoutTolerance` below) |
+| `extRadiateMirror` | `boolean` | `false` | Lets the Extended Radiate layout mirror helices of the exterior loop below the line (as Radiate does) before stretching, so only what still collides is stretched. Off, every helix stays above the line unless stretching alone cannot free it. Also available as __Allow helix mirroring in Extended Radiate__ in the General tab of the Settings dialog |
+| `autoLayoutTolerance` | `numeric` | `0` | Number of extra overlapping helix pairs a later layout in the auto order (Radiate, NAView) is allowed before it is preferred over the current best |
 | `showIndices` | `boolean` | `true` | Shows position index labels |
 | `showColors` | `boolean` | `true` | Shows reactivity colors to bases on load (see `colorMap` below) |
 | `showPairAnnotations` | `boolean` | `true` | Shows base-pair/helix-level annotation boxes on load |
@@ -86,6 +87,7 @@ const viewer = new RFviewJS(container, options);
 | `id` | `string` | — | Used as the basename when saving the structure as SVG |
 | `colorMap` | `object` | — | A [colorMap object](#color-maps) used as the default for the initial `load()` call triggered by the constructor (__Note:__ it has no effect on subsequent `load()` calls) |
 | `relaxedSequence` | `boolean` | `false` | Disables sequence character validation, allowing any character (custom alphabets) to be used. When enabled, all base pairs are rendered as single lines regardless of the base identity |
+| `nucleotideColors` | `boolean` \| `object` | `false` | Colors every base by its nucleotide instead of by reactivity. `true` uses the defaults (A `#e15759`, C `#4e79a7`, G `#f28e2b`, U `#59a14f`), an object such as `{ A: '#ff0000', G: '#0000ff' }` overrides any of them. Also available as the __Color by nucleotide__ toggle in the Appearance tab of the Settings dialog |
 
 The constructor always calls `load(options)` at the end, so any key accepted by `load()` can be passed directly to the constructor.
 
@@ -135,9 +137,11 @@ Omitted keys default to `true`. Setting `buttons: false` is equivalent to settin
 | `fit()` | | Fits the current structure to the canvas, with a small padding. Called automatically after every `load()` |
 | `reset()` | | Redraws the current structure from scratch (discards any manual helix rotations) |
 | `clear()` | | Removes all structures and annotations and resets the viewer to a blank state |
-| `toggleLayout()` | | Switches the rendering layout between NAView and Radiate, preserving all annotations and canon state |
+| `toggleLayout()` | | Cycles the rendering layout through Radiate, Extended Radiate and NAView, preserving all annotations and canon state |
 | `clearCurrent()` | | Removes only the currently active structure. The remaining structures stay loaded and the viewer switches to the next one. Falls back to `clear()` if only one structure is loaded |
-| `switchToStructure()` | `index` \| `label` | Switches to another structure. Structures can be specified via their 0-based index (which follows the order of loading) or by label string. If sequences match, therefore structures represent alternative conformations of the same RNA, a smooth animated transition is triggered |
+| `moveStructure()` | `from`, `to` | Moves the structure at 0-based index `from` to index `to`, as dragging its tab does. The shown structure stays the same, and the new order is used by Reset layout and by later index-based calls |
+| `getStructureOrder()` | | Returns the labels of the loaded structures in their current order |
+| `switchToStructure()` | `index` \| `label` | Switches to another structure. Structures can be specified via their 0-based index (which follows the current order of the tabs) or by label string. If sequences match, therefore structures represent alternative conformations of the same RNA, a smooth animated transition is triggered |
 | `setShowIndices()` | `bool` | Shows or hides position index labels |
 | `setShowColors()` | `bool` | Toggles reactivity coloring |
 | `setShowPairAnnotations()` | `bool` | Toggles base-pair/helix-level annotation boxes |
@@ -146,7 +150,7 @@ Omitted keys default to `true`. Setting `buttons: false` is equivalent to settin
 | `setShowSsEnds()` | `bool` | Toggles rendering of single-stranded nucleotides at either ends of a structure |
 | `setWeighting()` | `bool` | Turns sequence weighting of the consensus on or off (Stockholm structures) |
 | `getWeighting()` | | Returns whether sequence weighting is on |
-| `setLayoutAlgorithm()` | `algorithm` | Switches the RNA structure rendering algorithm (`'auto'`, `'radiate'`, or `'naview'`) and re-renders |
+| `setLayoutAlgorithm()` | `algorithm` | Switches the RNA structure rendering algorithm (`'auto'`, `'radiate'`, `'extradiate'` or `'naview'`) and re-renders |
 | `fetchRfam()` | `id` | Fetches a Stockholm alignment from Rfam by family ID (e.g., `'RF00162'`) and loads it. Returns a promise |
 | `exportSVGString()` | | Renders the current structure and returns it as an SVG string. Useful for programmatic export without triggering a file-save dialog. In outline mode, the outline (backbone, domains and legend) is exported instead |
 | `setOutlineMode()` | `bool` | Turns [outline mode](#outline-mode) on or off |
@@ -540,6 +544,7 @@ All visual properties are exposed as CSS custom properties set on the `.rv` root
 |---|---|---|
 | `--rv-backbone` | `#1f2328` | Backbone line color |
 | `--rv-backbone-width` | `2` | Backbone stroke width |
+| `--rv-backbone-stretch-width` | `6` | Stroke width of the backbone segments stretched by the Extended Radiate layout |
 | `--rv-basepair` | `#1f2328` | Base-pair line color |
 | `--rv-basepair-width` | `2.2` | Base-pair stroke width |
 | `--rv-pseudopair` | `#0969da` | Pseudoknot color |
