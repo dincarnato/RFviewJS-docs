@@ -66,6 +66,7 @@ const viewer = new RFviewJS(container, options);
 | `canvasDrop` | `boolean` | `true` | Enables loading of structure/reactivity/annotation files via direct drag-and-drop onto the canvas |
 | `layout` | `'auto'` \| `'radiate'` \| `'extradiate'` \| `'naview'` | `'auto'` | RNA secondary structure rendering algorithm. `'radiate'` is the VARNA-style layout with the exterior loop on a straight line. `'extradiate'` (Extended Radiate) keeps every helix of the exterior loop above the line and, where two of them collide, stretches one backbone segment between them until they no longer overlap, drawing that segment thicker (see `--rv-backbone-stretch-width`) and interrupted where other structure passes over it. A helix is mirrored below the line only when stretching alone cannot free it. `'naview'` places loops on circles. `'auto'` counts the helix crossings of each layout and keeps the one with the fewest, trying Extended Radiate first, then Radiate, then NAView, so a later layout is taken only when it has fewer crossings (within tolerance, see `autoLayoutTolerance` below) |
 | `extRadiateMirror` | `boolean` | `false` | Lets the Extended Radiate layout mirror helices of the exterior loop below the line (as Radiate does) before stretching, so only what still collides is stretched. Off, every helix stays above the line unless stretching alone cannot free it. Also available as __Allow helix mirroring in Extended Radiate__ in the General tab of the Settings dialog |
+| `disableRadiateMirror` | `boolean` | `false` | Keeps every helix of the exterior loop above the line in the Radiate layout, instead of mirroring helices below it when that gives fewer collisions. A helix can still be flipped by dragging it across the line. Also available as __Disable helix mirroring in Radiate__ in the General tab of the Settings dialog |
 | `autoLayoutTolerance` | `numeric` | `0` | Number of extra overlapping helix pairs a later layout in the auto order (Radiate, NAView) is allowed before it is preferred over the current best |
 | `showIndices` | `boolean` | `true` | Shows position index labels |
 | `showColors` | `boolean` | `true` | Shows reactivity colors to bases on load (see `colorMap` below) |
@@ -74,8 +75,9 @@ const viewer = new RFviewJS(container, options);
 | `showLabels` | `boolean` | `true` | Shows labels of SS_cons annotations for Stockholm structures on load |
 | `showSsEnds` | `boolean` | `false` | Shows single-stranded (unstructured) nucleotides at either ends of a structure (off by default) |
 | `showPseudoknots` | `boolean` | `true` | Shows pseudoknot arcs on load (non-Stockholm structures) |
+| `plotGaps` | `boolean` | `false` | For Stockholm alignments, draws every alignment column, including those normally left out because they are mostly gaps (shown as white circles with a grey outline). Consensus statistics and base pairs are unchanged. The setting is read when an alignment is parsed and is shared by all viewers on the page. It can also be set with `RFviewJS.plotGaps = true` before calling `RFviewJS.parseStockholmFile()` |
 | `outlineMode` | `boolean` | `false` | Starts in [outline mode](#outline-mode) (backbone only, with colored domains) |
-| `outlineDomains` | `array` | — | [Domains](#outline-mode) to define on load, as `{name, start, end, color}` objects. At the top level they apply to every structure, and a structure entry can carry its own list instead |
+| `outlineDomains` | `array` | — | [Domains](#outline-mode) to define on load, as `{name, start, end, color}` or `{name, ranges, color}` objects. At the top level they apply to every structure, and a structure entry can carry its own list instead |
 | `weighting` | `boolean` | `true` | Starts with sequence weighting of the consensus on (R2R GSC weights up to 1000 sequences, position-based weights above) or off (plain frequencies). Stockholm alignments only, it can also be given to `load()` |
 | `theme` | `string` | — | Name of a theme to apply, e.g. `'dark'`: the class `rv-theme-<name>` is added to the viewer root, so the matching stylesheet from the `css/` folder must be loaded (see [Themes](#themes)) |
 | `showPercCanonical` | `boolean` | `false` | Activates % canonical pairs coloring on load for Stockholm alignments (colors every base-pair by the percentage of sequences in the alignment that form a canonical pair [AU, GC or GU] at that position). It has no effect on non-Stockholm structures. |
@@ -157,6 +159,8 @@ Omitted keys default to `true`. Setting `buttons: false` is equivalent to settin
 | `getOutlineMode()` | | Returns whether outline mode is on |
 | `addOutlineDomain()` | `domain` | Adds a [domain](#outline-mode) to the current structure. Missing keys get defaults, and positions are clamped to the RNA. Returns the stored domain |
 | `removeOutlineDomain()` | `index` | Removes the domain at the given 0-based index |
+| `addOutlineRange()` | `index`, `start`, `end` | Adds a range to the domain at the given 0-based index. Without `start` and `end`, the range runs from the base after the domain's last range to the end of the RNA |
+| `removeOutlineRange()` | `index`, `rangeIndex` | Removes one range of a domain (0-based indices). A domain keeps at least one range |
 | `getOutlineDomains()` | | Returns a copy of the current structure's domains |
 | `setOutlineDomains()` | `array` | Replaces the current structure's domains |
 | `clearOutlineDomains()` | | Removes all domains of the current structure |
@@ -283,7 +287,7 @@ viewer.loadCov(helixCovFileText); // Loads helix-level covariation data from R-s
 
 ## Outline mode
 
-Outline mode reduces the structure to its backbone, drawn as a single thick line, over which colored __domains__ can be highlighted (see [the interface description](https://rfviewjs-docs.readthedocs.io/en/latest/interfaces/#outline-mode)). Domains belong to the structure they were defined on, so each structure in a multi-structure viewer keeps its own set, and they survive toggling the mode, re-layouts and the SS ends toggle.
+Outline mode reduces the structure to its backbone, drawn as a single thick line, over which colored __domains__ can be highlighted (see [the interface description](https://rfviewjs-docs.readthedocs.io/en/latest/interfaces/#outline-mode)). A domain covers one range of bases or several disconnected ones (e.g. 34-50 and 90-105), drawn in the same color under a single legend entry. Domains belong to the structure they were defined on, so each structure in a multi-structure viewer keeps its own set, and they survive toggling the mode, re-layouts and the SS ends toggle.
 
 Domains can be given in the config, at the top level (shared by every structure) or inside a `structures` entry (that structure only), with the same keys and defaults as below:
 
@@ -294,6 +298,7 @@ const viewer = new RFviewJS(el, {
   outlineDomains: [
     { name: 'P1', start: 1,  end: 60,  color: '#e6194b' },
     { name: 'P2', start: 61, end: 140, color: '#4363d8' },
+    { name: 'P3', ranges: [[141, 160], [220, 245]], color: '#3cb44b' },   // two disconnected ranges
   ],
 });
 ```
@@ -308,8 +313,9 @@ viewer.setOutlineDomains([
   { name: 'PK region', start: 121, end: 260, color: '#4363d8' },
 ]);
 viewer.addOutlineDomain({ start: 300, end: 9999 });   // "Domain #3", black, end clamped to the last base
+viewer.addOutlineRange(0, 400, 420);                  // "5' domain" now also covers bases 400-420
 
-const domains = viewer.getOutlineDomains();           // [{name, start, end, color}, ...]
+const domains = viewer.getOutlineDomains();           // [{name, ranges, start, end, color}, ...]
 const svg = viewer.exportSVGString();                 // outline + domains + legend
 ```
 
@@ -320,9 +326,10 @@ Each domain is an object:
 | `name` | `string` | `Domain #k` | Shown in the legend |
 | `start` | `numeric` | end of the previous domain + 1 (or the first base) | First base of the domain, inclusive |
 | `end` | `numeric` | last base | Last base of the domain, inclusive |
+| `ranges` | `array` | — | Several ranges for the same domain, as `[start, end]` pairs or `{start, end}` objects (e.g. `[[34, 50], [90, 105]]`). When given, `start` and `end` are ignored |
 | `color` | `string` | `#000000` | Hex color |
 
-__Note:__ unlike `pairAnnotations`, `start` and `end` are __1-based__ and follow the numbering shown by the index labels: base numbers for plain structures, original alignment column numbers for structures loaded from Stockholm alignments. Values outside the RNA are clamped, and `start` &gt; `end` is swapped. The line color and thickness are controlled by the `--rv-outline-color` and `--rv-outline-width` [CSS custom properties](#outline-mode_1).
+__Note:__ unlike `pairAnnotations`, `start` and `end` are __1-based__ and follow the numbering shown by the index labels: base numbers for plain structures, original alignment column numbers for structures loaded from Stockholm alignments. Values outside the RNA are clamped, and `start` &gt; `end` is swapped. `getOutlineDomains()` always returns `ranges`, together with `start` and `end` of the first range. The line color and thickness are controlled by the `--rv-outline-color` and `--rv-outline-width` [CSS custom properties](#outline-mode_1).
 
 
 ## Color maps

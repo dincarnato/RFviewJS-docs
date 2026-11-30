@@ -173,3 +173,4 @@ __--noPk__ | | Omits pseudoknot archs from the exported SVG<br/>__Note:__ this h
 __--noLabels__ | | Omits Stockholm annotation labels (`SS_cons` lines) from the exported SVG
 __--noInsets__ | | Omits inset panels for non-nested interactions in Stockholm alignments from the exported SVG
 __--incSsEnds__ | | Includes single-stranded 5'/3' ends in Stockholm structures
+__--plotGaps__ | | Renders every column of Stockholm alignments, including those normally left out because they are mostly gaps. These positions are shown as white circles with a grey outline
