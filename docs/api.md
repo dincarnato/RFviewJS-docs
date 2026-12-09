@@ -186,6 +186,8 @@ viewer.load({
 
   pairAnnotations:  [...],     // see "Base-pair annotations" section below
   pairAnnotColorMap: { ... },  // Color map for base-pair annotation boxes
+  pairProbabilities: ...,      // see "Base-pairing probabilities" section below
+  pairProbColorMap:  { ... },  // Color scale for base-pairing probabilities
   
   helixAnnotations:  [...],    // see "Helix-level annotations"
 
@@ -226,7 +228,7 @@ viewer.load({
 
 The viewer will automatically display a structure switcher when more than one structure is loaded. Switching between structures with the same sequence triggers a smooth animated transition.
 
-Each entry in `structures` can contain: `label`, `sequence`, `structure`, `values`, `colorMap`, `pairAnnotations`, `pairAnnotColorMap` and `helixAnnotations`.
+Each entry in `structures` can contain: `label`, `sequence`, `structure`, `values`, `colorMap`, `pairAnnotations`, `pairAnnotColorMap`, `helixAnnotations`, `pairProbabilities` and `pairProbColorMap`.
 
 
 #### Loading from text: dot-bracket, CT and Stockholm
@@ -436,6 +438,39 @@ where:
 __Note:__ when annotating structures loaded from Stockholm alignments, `i` and `j` refer to the original alignment column (0-based), not the rendered position. The viewer remaps it automatically.
 
 
+## Base-pairing probabilities
+
+Base-pairing probabilities color the bond of every base pair of a structure (pseudoknot arcs included). They are only supported for structures, not for Stockholm alignments. They can be given in the config, either as the text of a dot-plot (`.dp`) file (see [File formats](https://rfviewjs-docs.readthedocs.io/en/latest/file-formats/)) or as an array of `{i, j, prob}` objects, at the top level or inside a `structures` entry:
+
+```js
+const viewer = new RFviewJS(el, {
+  fileText: rdatFileText,          // or sequence + structure, or a dot-bracket / CT file
+  pairProbabilities: dpFileText,   // or [{ i: 3, j: 459, prob: 0.99 }, ...]
+});
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `i`, `j` | `numeric` | __0-based__ positions of the two bases |
+| `prob` | `numeric` | Pairing probability, between 0 and 1 |
+
+Pairs that are not part of the structure are ignored, and base pairs without a probability keep the default bond color. The color scale is a [color map](#color-maps) whose values are probabilities between 0 and 1. It can be continuous (`gradient`) or `discrete`, and defaults to:
+
+```js
+pairProbColorMap: {
+  type: 'discrete',
+  stops: [
+    { value: 0.1, color: '#979797' },   // <10%
+    { value: 0.4, color: '#ffcc07' },   // 10-40%
+    { value: 0.7, color: '#478ecc' },   // 40-70%
+    { value: 1.0, color: '#58b14a' },   // 70-100%
+  ],
+}
+```
+
+Probabilities can also be added after loading with [`loadPairProbabilities()`](#loadpairprobabilities). They are shown and hidden by the pair annotations toggle (`showPairAnnotations`, `setShowPairAnnotations()`), and a legend is added to the canvas and to the exported SVG.
+
+
 ## Helix-level annotations
 
 `helixAnnotations` are drawn as colored bounding boxes around entire helices, and they are useful for highlighting, for example, significantly covarying helices.
@@ -499,6 +534,18 @@ viewer.switchToStructure(0);   // Goes back to the first structure
 ```
 
 
+### loadPairProbabilities()
+
+Loads base-pairing probabilities onto the current structure and colors the bond of every base pair accordingly (see [Base-pairing probabilities](#base-pairing-probabilities)). It takes either the text of a dot-plot (`.dp`) file, or an array of `{i, j, prob}` objects (__0-based__ positions, `prob` between 0 and 1):
+
+```js
+viewer.loadPairProbabilities(dpFileText);
+viewer.loadPairProbabilities([{ i: 3, j: 459, prob: 0.99 }, { i: 16, j: 287, prob: 0.15 }]);
+```
+
+It throws an exception if no structure is loaded, if the current structure comes from a Stockholm alignment, if a pair lies beyond the end of the structure, or if none of the pairs is part of the structure. `clearPairProbabilities()` removes the probabilities again, and `setPairProbColorMap(colorMap)` changes the color scale of the current structure.
+
+
 ### loadHelixCov()
 
 Loads a `.helixcov` file directly (bypassing the auto-detect in `loadCov()`). Only significant helices are drawn. Behaviour and error handling are identical to those of `loadCov()`.
@@ -514,8 +561,10 @@ viewer.loadHelixCov(helixCovText);
 |--------|-------------|
 | `RFviewJS.parseStockholmFile(text, labelFallback)` | Parses a Stockholm alignment and returns an array of structure-record objects suitable for spreading into a `structures` array (the label is taken from `#=GF ID` or `#=GF AC`, falling back to `labelFallback`) |
 | `RFviewJS.parseStockholmFileChunked(file, labelFallback, feedLines, useAllSeqs, onProgress)` | Streaming variant of `parseStockholmFile()` for files too large to hold in memory: `feedLines(file, onLine)` is an async function that reads the input and calls `onLine(line)` for every line. Every sequence contributes to the consensus. With `useAllSeqs`, every sequence (instead of the first 1,000) is also kept for the alignment view. Returns a promise |
-| `RFviewJS.parseDbFile(text, label)` | Parses a dot-bracket or CT file and returns an array of structure records |
+| `RFviewJS.parseDbFile(text, label)` | Parses a dot-bracket, CT or RDAT file (or a Stockholm alignment) and returns an array of structure records |
 | `RFviewJS.parseCTFile(text)` | Parses a CT file and returns structure records |
+| `RFviewJS.parseRdatFile(text)` | Parses an RDAT file and returns structure records (with `values` when the file holds reactivities) |
+| `RFviewJS.parseDpFile(text)` | Parses a dot-plot (`.dp`) file and returns an array of `{i, j, prob}` objects (0-based positions) |
 | `RFviewJS.parseXmlReactivity(text)` | Parses an RNA Framework XML reactivity file |
 | `RFviewJS.parsePairAnnotFile(text)` | Parses a TSV pair-annotation file |
 | `RFviewJS.parseCovFile(text)` | Parses an R-scape `.cov` file |

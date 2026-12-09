@@ -30,6 +30,8 @@ The __Load structure/reactivity/annotation__ dialog provides an easy and intuiti
   <img src="http://rfview.incarnatolab.com/images/RFview_load_data.png" width="50%"/>
 </p>
 
+Structure files can be in dot-bracket, CT, RDAT or Stockholm format (see [File formats](https://rfviewjs-docs.readthedocs.io/en/latest/file-formats/)). RDAT files can also carry reactivities, which are then loaded together with the structure. Dot-plot (`.dp`) files of base-pairing probabilities are loaded through the pair annotations box of the dialog, or by dropping them onto the canvas, in which case they are applied to the structure in view (or to the structure dropped together with them).
+
 Multiple files (structure, reactivity, annotations) can be simultaneously loaded, and they are displayed as lists the user can positionally match:
 
 <p align="center">
@@ -66,6 +68,8 @@ When reactivity data is loaded, an additional __Reactivity__ tab will appear:
 </p>
 
 Through this tab, the user can define the color scale used to render base reactivities. The default scheme uses a simple discretization of values between 0 and 0.3 (low reactivity), 0.3 and 0.7 (medium reactivity) and 0.7+ (high reactivity). Additional stops can be added as needed, or a continuous color scale can be adopted instead.
+
+When base-pairing probabilities are loaded (structures only), the bond of every base pair is colored by its probability, a legend is shown in the lower left corner of the canvas, and a __Probability__ tab will appear. It works like the Reactivity tab, with stops given as percentages: the scale can be discrete or continuous, and by default pairs are colored grey below 10%, yellow between 10 and 40%, blue between 40 and 70% and green above 70%. The probabilities are shown and hidden by the base-pair annotations toggle of the toolbar.
 
 Similarly, when base-pair/helix annotations are loaded, an additional __Annotations__ tab will appear:
 
@@ -159,10 +163,10 @@ $ RFview --help
 
 Parameter         | Type | Description
 ----------------: | :--: |:------------
-__--structureFile__ | string | Path to a structure file (.db, .dbn, .ct, .txt) or to a Stockholm alignment [required]
+__--structureFile__ | string | Path to a structure file (.db, .dbn, .ct, .rdat, .txt) or to a Stockholm alignment [required]
 __--rfam__ | string | Rfam family ID to fetch directly from Rfam (e.g., RF00162)<br/>__Note:__ `--rfam` and `--structureFile` are mutually exclusive
 __--xml__ | string | Reactivity file (in [RNA Framework's XML format](https://rnaframework-docs.readthedocs.io/en/latest/rf-norm/#output-xml-files))
-__--basePairAnno__ | string | Pair-annotation file (.tsv, .txt) or R-scape's .cov file
+__--basePairAnno__ | string | R-scape's .cov file (for Stockholm alignments), and pair-annotation file (.tsv, .txt) or dot-plot base-pairing probability file (for regular structures)
 __--percCanonical__ | | For Stockholm alignments, colors every base-pair by % canonical pairs computed from the alignment
 __--helixCovAnno__ | string | R-scape's .helixcov helix-level covariation file
 __--layout__ | string | Layout for RNA secondary structure rendering: __auto__ (picks the layout with the fewest helix overlaps, trying extradiate, then radiate, then naview), __radiate__, __extradiate__ (Extended Radiate, see below) or __naview__ (Default: __auto__)
